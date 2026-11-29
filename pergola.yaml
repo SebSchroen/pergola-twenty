@@ -4,7 +4,7 @@ components:
   # Twenty API + frontend (serves the app on port 3000)
   - name: server
     docker:
-      image: twentycrm/twenty:v2.38.1
+      image: twentycrm/twenty:v2.65.0
     command: [/app/entrypoint.sh, node, dist/main]
     ports:
       - 3000
@@ -47,7 +47,7 @@ components:
   # Queue worker + cron jobs (migrations/cron registration happen on the server)
   - name: worker
     docker:
-      image: twentycrm/twenty:v2.38.1
+      image: twentycrm/twenty:v2.65.0
     command: [/app/entrypoint.sh, yarn, worker:prod]
     env:
       - name: DISABLE_DB_MIGRATIONS
