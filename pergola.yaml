@@ -1,0 +1,111 @@
+version: v1
+
+components:
+  # Twenty API + frontend (serves the app on port 3000)
+  - name: server
+    docker:
+      image: twentycrm/twenty:v2.38.1
+    command: [/app/entrypoint.sh, node, dist/main]
+    ports:
+      - 3000
+    ingresses:
+      - host: twenty
+        port: 3000
+    env:
+      - name: NODE_PORT
+        value: "3000"
+      - name: PG_DATABASE_URL
+        value: >-
+          postgres://$(PG_DATABASE_USER):$(PG_DATABASE_PASSWORD)@$(PG_DATABASE_HOST):5432/$(PG_DATABASE_NAME)
+      - name: PG_DATABASE_HOST
+        component-ref: postgres
+      - name: PG_DATABASE_USER
+        value: postgres
+      - name: PG_DATABASE_PASSWORD
+        config-ref: PG_DATABASE_PASSWORD
+      - name: PG_DATABASE_NAME
+        value: default
+      - name: REDIS_URL
+        value: redis://$(REDIS_HOST):6379
+      - name: REDIS_HOST
+        component-ref: redis
+      - name: SERVER_URL
+        config-ref: SERVER_URL
+      - name: ENCRYPTION_KEY
+        config-ref: ENCRYPTION_KEY
+      - name: APP_SECRET
+        config-ref: APP_SECRET
+      - name: STORAGE_TYPE
+        value: local
+    storage:
+      - name: local-storage
+        path: /app/packages/twenty-server/.local-storage
+        size: 5Gi
+    resources:
+      memory: 2Gi
+
+  # Queue worker + cron jobs (migrations/cron registration happen on the server)
+  - name: worker
+    docker:
+      image: twentycrm/twenty:v2.38.1
+    command: [/app/entrypoint.sh, yarn, worker:prod]
+    env:
+      - name: DISABLE_DB_MIGRATIONS
+        value: "true"
+      - name: DISABLE_CRON_JOBS_REGISTRATION
+        value: "true"
+      - name: PG_DATABASE_URL
+        value: >-
+          postgres://$(PG_DATABASE_USER):$(PG_DATABASE_PASSWORD)@$(PG_DATABASE_HOST):5432/$(PG_DATABASE_NAME)
+      - name: PG_DATABASE_HOST
+        component-ref: postgres
+      - name: PG_DATABASE_USER
+        value: postgres
+      - name: PG_DATABASE_PASSWORD
+        config-ref: PG_DATABASE_PASSWORD
+      - name: PG_DATABASE_NAME
+        value: default
+      - name: REDIS_URL
+        value: redis://$(REDIS_HOST):6379
+      - name: REDIS_HOST
+        component-ref: redis
+      - name: SERVER_URL
+        config-ref: SERVER_URL
+      - name: ENCRYPTION_KEY
+        config-ref: ENCRYPTION_KEY
+      - name: APP_SECRET
+        config-ref: APP_SECRET
+      - name: STORAGE_TYPE
+        value: local
+    storage:
+      - name: local-storage
+        path: /app/packages/twenty-server/.local-storage
+        size: 5Gi
+    resources:
+      memory: 1Gi
+
+  # PostgreSQL 16 (matches Twenty's compose file)
+  - name: postgres
+    docker:
+      image: postgres:16
+    ports:
+      - 5432
+    env:
+      - name: POSTGRES_DB
+        value: default
+      - name: POSTGRES_USER
+        value: postgres
+      - name: POSTGRES_PASSWORD
+        config-ref: PG_DATABASE_PASSWORD
+    storage:
+      - name: pgdata
+        path: /var/lib/postgresql/data
+        size: 10Gi
+
+  # Job queue (Twenty requires noeviction)
+  - name: redis
+    docker:
+      image: redis
+    command: [redis-server, --maxmemory-policy, noeviction]
+    ports:
+      - 6379
