@@ -5,7 +5,14 @@ components:
   - name: server
     docker:
       image: twentycrm/twenty:v2.38.1
-    command: [/app/entrypoint.sh, node, dist/main]
+    # one-time fix: run as root to chown the mounted volume, then exec the app
+    user: "0:0"
+    command:
+      - sh
+      - -c
+      - >-
+        chown -R 1000:1000 /app/packages/twenty-server/.local-storage
+        && exec /app/entrypoint.sh node dist/main
     ports:
       - 3000
     ingresses:
@@ -48,7 +55,14 @@ components:
   - name: worker
     docker:
       image: twentycrm/twenty:v2.38.1
-    command: [/app/entrypoint.sh, yarn, worker:prod]
+    # one-time fix: run as root to chown the mounted volume, then exec the app
+    user: "0:0"
+    command:
+      - sh
+      - -c
+      - >-
+        chown -R 1000:1000 /app/packages/twenty-server/.local-storage
+        && exec /app/entrypoint.sh yarn worker:prod
     env:
       - name: DISABLE_DB_MIGRATIONS
         value: "true"
