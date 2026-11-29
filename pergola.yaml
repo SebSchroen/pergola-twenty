@@ -14,9 +14,6 @@ components:
     env:
       - name: NODE_PORT
         value: "3000"
-      - name: PG_DATABASE_URL
-        value: >-
-          postgres://$(PG_DATABASE_USER):$(PG_DATABASE_PASSWORD)@$(PG_DATABASE_HOST):5432/$(PG_DATABASE_NAME)
       - name: PG_DATABASE_HOST
         component-ref: postgres
       - name: PG_DATABASE_USER
@@ -25,10 +22,13 @@ components:
         config-ref: PG_DATABASE_PASSWORD
       - name: PG_DATABASE_NAME
         value: default
-      - name: REDIS_URL
-        value: redis://$(REDIS_HOST):6379
       - name: REDIS_HOST
         component-ref: redis
+      - name: PG_DATABASE_URL
+        value: >-
+          postgres://$(PG_DATABASE_USER):$(PG_DATABASE_PASSWORD)@$(PG_DATABASE_HOST):5432/$(PG_DATABASE_NAME)
+      - name: REDIS_URL
+        value: redis://$(REDIS_HOST):6379
       - name: SERVER_URL
         config-ref: SERVER_URL
       - name: ENCRYPTION_KEY
@@ -54,9 +54,6 @@ components:
         value: "true"
       - name: DISABLE_CRON_JOBS_REGISTRATION
         value: "true"
-      - name: PG_DATABASE_URL
-        value: >-
-          postgres://$(PG_DATABASE_USER):$(PG_DATABASE_PASSWORD)@$(PG_DATABASE_HOST):5432/$(PG_DATABASE_NAME)
       - name: PG_DATABASE_HOST
         component-ref: postgres
       - name: PG_DATABASE_USER
@@ -65,10 +62,13 @@ components:
         config-ref: PG_DATABASE_PASSWORD
       - name: PG_DATABASE_NAME
         value: default
-      - name: REDIS_URL
-        value: redis://$(REDIS_HOST):6379
       - name: REDIS_HOST
         component-ref: redis
+      - name: PG_DATABASE_URL
+        value: >-
+          postgres://$(PG_DATABASE_USER):$(PG_DATABASE_PASSWORD)@$(PG_DATABASE_HOST):5432/$(PG_DATABASE_NAME)
+      - name: REDIS_URL
+        value: redis://$(REDIS_HOST):6379
       - name: SERVER_URL
         config-ref: SERVER_URL
       - name: ENCRYPTION_KEY
