@@ -1,0 +1,167 @@
+# Local development stack for Twenty CRM.
+#
+# Mirrors the production topology deployed on Pergola (see pergola.yaml):
+#   server  -> Twenty API + frontend (port 3000)
+#   worker  -> queue worker + cron jobs (same image, different command)
+#   db      -> PostgreSQL 16 (data persisted in the db-data volume)
+#   redis   -> job queue, noeviction (REQUIRED by Twenty)
+#
+# Usage:
+#   cp .env.example .env      # then fill in the secrets (see .env.example)
+#   docker compose up -d
+#   open http://localhost:3000
+#
+# Stop / reset:
+#   docker compose down       # keep data
+#   docker compose down -v    # ⚠️ deletes ALL data (database + uploads)
+
+name: twenty
+
+services:
+  server:
+    # Pinned full release tag — never use `latest` or aliases like `v2`.
+    # See https://hub.docker.com/r/twentycrm/twenty/tags
+    image: twentycrm/twenty:v2.38.1
+    # Persist uploaded files (local storage driver) across restarts.
+    volumes:
+      - server-local-data:/app/packages/twenty-server/.local-storage
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_PORT: 3000
+
+      # Assembled from fixed local defaults (user=postgres, host=db,
+      # port=5432, db=default — matching the Pergola topology); only the
+      # password is interpolated from .env.
+      PG_DATABASE_URL: "postgres://postgres:\
+        ${PG_DATABASE_PASSWORD:?set_in_.env}@db:5432/default"
+
+      # Must match how you reach the app in the browser, e.g.
+      # http://localhost:3000 locally, https://crm.example.com in production.
+      SERVER_URL: ${SERVER_URL:?set_in_.env}
+
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+
+      # Encryption keys — see .env.example for how to generate them.
+      # Losing ENCRYPTION_KEY means losing all secrets stored in the database.
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set_ENCRYPTION_KEY_in_.env}
+      FALLBACK_ENCRYPTION_KEY: ${FALLBACK_ENCRYPTION_KEY:-}
+      APP_SECRET: ${APP_SECRET:-}
+
+      # On boot the server runs DB migrations and registers cron jobs.
+      # Leave both empty (server's job). The worker sets them to "true".
+      DISABLE_DB_MIGRATIONS: ${DISABLE_DB_MIGRATIONS:-}
+      DISABLE_CRON_JOBS_REGISTRATION: ${DISABLE_CRON_JOBS_REGISTRATION:-}
+
+      # File storage: "local" (default) or "S_3".
+      # When using S_3, set ALL STORAGE_S3_* variables — an empty
+      # STORAGE_S3_NAME breaks every upload.
+      STORAGE_TYPE: ${STORAGE_TYPE:-local}
+      STORAGE_S3_REGION: ${STORAGE_S3_REGION:-}
+      STORAGE_S3_NAME: ${STORAGE_S3_NAME:-}
+      STORAGE_S3_ENDPOINT: ${STORAGE_S3_ENDPOINT:-}
+      STORAGE_S3_ACCESS_KEY_ID: ${STORAGE_S3_ACCESS_KEY_ID:-}
+      STORAGE_S3_SECRET_ACCESS_KEY: ${STORAGE_S3_SECRET_ACCESS_KEY:-}
+
+      # OAuth / SMTP integrations — see .env.example and
+      # https://docs.twenty.com/developers/self-host/capabilities/setup
+      # (with the default IS_CONFIG_VARIABLES_IN_DB_ENABLED=true you can also
+      # configure all of these in the admin panel after first login).
+      MESSAGING_PROVIDER_GMAIL_ENABLED: ${MESSAGING_PROVIDER_GMAIL_ENABLED:-}
+      CALENDAR_PROVIDER_GOOGLE_ENABLED: ${CALENDAR_PROVIDER_GOOGLE_ENABLED:-}
+      AUTH_GOOGLE_CLIENT_ID: ${AUTH_GOOGLE_CLIENT_ID:-}
+      AUTH_GOOGLE_CLIENT_SECRET: ${AUTH_GOOGLE_CLIENT_SECRET:-}
+      AUTH_GOOGLE_CALLBACK_URL: ${AUTH_GOOGLE_CALLBACK_URL:-}
+      AUTH_GOOGLE_APIS_CALLBACK_URL: ${AUTH_GOOGLE_APIS_CALLBACK_URL:-}
+      MESSAGING_PROVIDER_MICROSOFT_ENABLED: >-
+        ${MESSAGING_PROVIDER_MICROSOFT_ENABLED:-}
+      CALENDAR_PROVIDER_MICROSOFT_ENABLED: >-
+        ${CALENDAR_PROVIDER_MICROSOFT_ENABLED:-}
+      AUTH_MICROSOFT_ENABLED: ${AUTH_MICROSOFT_ENABLED:-}
+      AUTH_MICROSOFT_CLIENT_ID: ${AUTH_MICROSOFT_CLIENT_ID:-}
+      AUTH_MICROSOFT_CLIENT_SECRET: ${AUTH_MICROSOFT_CLIENT_SECRET:-}
+      AUTH_MICROSOFT_CALLBACK_URL: ${AUTH_MICROSOFT_CALLBACK_URL:-}
+      AUTH_MICROSOFT_APIS_CALLBACK_URL: ${AUTH_MICROSOFT_APIS_CALLBACK_URL:-}
+      EMAIL_DRIVER: ${EMAIL_DRIVER:-}
+      EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST:-}
+      EMAIL_SMTP_PORT: ${EMAIL_SMTP_PORT:-}
+      EMAIL_SMTP_USER: ${EMAIL_SMTP_USER:-}
+      EMAIL_SMTP_PASSWORD: ${EMAIL_SMTP_PASSWORD:-}
+      EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-}
+      EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: curl --fail http://localhost:3000/healthz
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  worker:
+    # Same image as the server. Runs queue workers + cron job executors.
+    image: twentycrm/twenty:v2.38.1
+    volumes:
+      # Same named volume as the server so worker-processed files
+      # (imports, attachments) are visible to both.
+      - server-local-data:/app/packages/twenty-server/.local-storage
+    # The worker never runs migrations or registers cron jobs — the server does.
+    command: ["yarn", "worker:prod"]
+    environment:
+      PG_DATABASE_URL: "postgres://postgres:\
+        ${PG_DATABASE_PASSWORD:?set_in_.env}@db:5432/default"
+      SERVER_URL: ${SERVER_URL:?set_in_.env}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      DISABLE_DB_MIGRATIONS: "true"
+      DISABLE_CRON_JOBS_REGISTRATION: "true"
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set_ENCRYPTION_KEY_in_.env}
+      FALLBACK_ENCRYPTION_KEY: ${FALLBACK_ENCRYPTION_KEY:-}
+      APP_SECRET: ${APP_SECRET:-}
+      STORAGE_TYPE: ${STORAGE_TYPE:-local}
+      STORAGE_S3_REGION: ${STORAGE_S3_REGION:-}
+      STORAGE_S3_NAME: ${STORAGE_S3_NAME:-}
+      STORAGE_S3_ENDPOINT: ${STORAGE_S3_ENDPOINT:-}
+      STORAGE_S3_ACCESS_KEY_ID: ${STORAGE_S3_ACCESS_KEY_ID:-}
+      STORAGE_S3_SECRET_ACCESS_KEY: ${STORAGE_S3_SECRET_ACCESS_KEY:-}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      server:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: postgres:16
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    environment:
+      POSTGRES_DB: ${PG_DATABASE_NAME:-default}
+      POSTGRES_PASSWORD: ${PG_DATABASE_PASSWORD:?set_in_.env}
+      POSTGRES_USER: ${PG_DATABASE_USER:-postgres}
+    healthcheck:
+      test: pg_isready -U ${PG_DATABASE_USER:-postgres} -h localhost -d postgres
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis
+    # noeviction is REQUIRED by Twenty: with eviction, queued jobs are
+    # silently dropped under memory pressure.
+    command: ["--maxmemory-policy", "noeviction"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  server-local-data:
